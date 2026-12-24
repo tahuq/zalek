@@ -1,23 +1,20 @@
 # zalek
 
-zalek validates JSON Web Tokens for secret length and reports problems in a stable, sortable format.
+zalek is a Python utility that inspects color values for hue shift issues and returns a precise exit code.
 
-Secret length checks for JSON Web Tokens (python, single file, no dependencies)
+zalek - hue shift for color values, in Python
 
+## More docs
 
-## Documentation
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
+- [Releases](https://github.com/tahuq/zalek/releases)
+- [Wiki](https://github.com/tahuq/zalek/wiki)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about secret length
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/zalek/releases) and [wiki](https://github.com/tahuq/zalek/wiki)
-
-## Quick start
+## Running it
 
 ```sh
-python -m zalek sample.jwt
+python -m zalek sample.color
 ```
 
 From code:
@@ -25,84 +22,87 @@ From code:
 ```python
 from main import run
 
-code = run(["--apply", "sample.jwt"])
+code = run(["--write", "sample.color"])
 raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## The problem
+## Motivation
 
-What goes wrong in practice: base64url drops padding, so standard base64 decoders may fail; and separately, exp, nbf and iat are seconds since the epoch, not milliseconds.
+It is easy to assume this is solved. It is not: named CSS colors differ slightly from X11 names with the same spelling, while HSL lightness is not perceptually uniform; OKLCH is closer.
 
-## Setup
+## Getting it
 
 ```sh
 pip install git+https://github.com/tahuq/zalek
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+Single file, standard library only. Works on Python 3.10 or newer.
 
-## Checks
+## What it catches
 
-- Clock skew between issuer and verifier needs a small leeway.
-- HS256 and RS256 confusion lets a public key be used as an HMAC secret.
-- The payload is only encoded, not encrypted, unless it is a JWE.
+- WCAG contrast uses relative luminance, not perceived lightness.
+- Alpha may be written as 0-1 or as a percentage.
+- Hex colors come in 3, 4, 6 and 8 digit forms.
+- SRGB values are gamma-encoded, so averaging them darkens the result.
 
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--from-stdin` | take input on standard input |
-| `--apply` | write fixes to a new file |
-| `--json` | emit a JSON array of findings |
-| `--stop` | halt after the first failing check |
-| `--first N` | check only the first N tokens |
+| `--format ndjson` | one JSON object per finding |
+| `--fail-fast` | stop at the first finding |
+| `--silent` | suppress output; rely on the exit code |
 
-## Not supported
+## Known gaps
 
-No automatic repair of broken tokens; they are listed instead.
+Speed is secondary to correct, repeatable results.
 
-## Common questions
+## Questions
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+**Is the ordering deterministic?**
+Findings are ordered by position, then by rule name.
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
-**Same input, same output?**
-Yes, byte for byte.
+**Will it modify my color values?**
+No. `--write` creates a separate file and leaves the original alone.
 
-**Large inputs?**
-It reads tokens incrementally, so memory use stays low.
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
 
 
-## Reporting issues
+## Helping out
 
-Please paste the exact input; most bugs are edge cases.
+Bug reports with a tiny reproducing color get fixed first.
 
-## Reference
+## Notes on color values
 
-Base64url drops padding, so standard base64 decoders may fail. Exp, nbf and iat are seconds since the epoch, not milliseconds. Clock skew between issuer and verifier needs a small leeway. HS256 and RS256 confusion lets a public key be used as an HMAC secret. The payload is only encoded, not encrypted, unless it is a JWE. Alg none must be rejected, or anyone can forge a token.
+Named CSS colors differ slightly from X11 names with the same spelling. HSL lightness is not perceptually uniform; OKLCH is closer. WCAG contrast uses relative luminance, not perceived lightness. Alpha may be written as 0-1 or as a percentage. Hex colors come in 3, 4, 6 and 8 digit forms. SRGB values are gamma-encoded, so averaging them darkens the result.
 
-## Example run
+## Sample output
 
 ```
-[WARN] zalek token=1 base64url drops padding, so standard base64 decoders may fai
-[FIXABLE] zalek token=2 exp, nbf and iat are seconds since the epoch, not millisecon
-[OK] zalek token=3 clock skew between issuer and verifier needs a small leeway
-[OK] zalek token=4 HS256 and RS256 confusion lets a public key be used as an HM
+zalek [repair] color #1: named CSS colors differ slightly from X11 names with the sam
+zalek [pass] color #2: HSL lightness is not perceptually uniform; OKLCH is closer
+zalek [pass] color #3: WCAG contrast uses relative luminance, not perceived lightne
+zalek [pass] color #4: alpha may be written as 0-1 or as a percentage
+zalek [repair] color #5: hex colors come in 3, 4, 6 and 8 digit forms
+zalek [repair] color #6: sRGB values are gamma-encoded, so averaging them darkens the
+zalek [repair] color #7: named CSS colors differ slightly from X11 names with the sam
+zalek [note] color #8: HSL lightness is not perceptually uniform; OKLCH is closer
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Unclear input is flagged rather than interpreted. Fails closed; options open it up. Stable ordering of results.
+Output is ordered and reproducible. Ambiguity is reported, never guessed. Strict by default, with flags to loosen.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- main: work in progress.
